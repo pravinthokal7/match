@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Neon Match</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #f8fafc;
+      --muted: #b7c0ce;
+      --line: rgba(255, 255, 255, 0.14);
+      --green: #42e3a8;
+      --pink: #ff4d8d;
+      --yellow: #ffd166;
+      --blue: #58c4ff;
+    }
+    * {
+      box-sizing: border-box;
+      touch-action: manipulation;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent;
+      color: var(--ink);
+      font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    
+    .arena {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+    }
+    .arena::before {
+      position: absolute;
+      inset: 16px;
+      content: "";
+      border: 1px dashed rgba(255, 255, 255, 0.14);
+      border-radius: 8px;
+      pointer-events: none;
+    }
+
+    /* HUD */
+    .hud {
+      position: absolute;
+      top: 24px;
+      left: 24px;
+      right: 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 10;
+      pointer-events: none;
+    }
+    .hud-pill {
+      background: rgba(6, 10, 16, 0.65);
+      border: 1px solid var(--line);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      padding: 6px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .hud-pill strong {
+      color: var(--ink);
+      font-size: 1.1rem;
+      margin-left: 4px;
+    }
+
+    /* Grid */
+    .match-grid {
+      display: grid;
+      width: min(100%, 360px);
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      z-index: 1;
+      margin-top: 40px; /* Leave space for HUD */
+    }
+    
+    .card-tile {
+      position: relative;
+      aspect-ratio: 0.82;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(8, 12, 18, 0.78);
+      box-shadow: 0 14px 42px rgba(0, 0, 0, 0.25);
+      cursor: pointer;
+      transform-style: preserve-3d;
+      transition: transform 220ms ease, background 220ms ease;
+      touch-action: manipulation;
+      padding: 0;
+    }
+    .card-tile.is-open,
+    .card-tile.is-matched {
+      transform: rotateY(180deg);
+    }
+    .card-tile::before,
+    .card-tile::after {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      border-radius: inherit;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+    }
+    .card-tile::before {
+      content: "?";
+      color: var(--muted);
+      font-size: 1.35rem;
+      font-weight: 900;
+    }
+    .card-tile::after {
+      content: attr(data-symbol);
+      background: var(--tile-color);
+      color: #071018;
+      font-size: 1.7rem;
+      font-weight: 950;
+      transform: rotateY(180deg);
+    }
+    .card-tile.is-matched::after {
+      filter: saturate(0.8) brightness(1.1);
+    }
+
+    /* Win Overlay */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      background: rgba(4, 6, 10, 0.85);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 20;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 300ms ease;
+    }
+    .overlay.show {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .overlay h2 {
+      font-size: 2.2rem;
+      margin: 0 0 8px;
+      letter-spacing: 2px;
+      color: var(--green);
+      text-transform: uppercase;
+      text-shadow: 0 0 15px rgba(66, 227, 168, 0.4);
+    }
+    .overlay p {
+      font-size: 1.1rem;
+      color: var(--muted);
+      margin: 0 0 24px;
+    }
+    .overlay p strong {
+      color: var(--ink);
+      font-size: 1.6rem;
+    }
+    .btn-replay {
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid var(--line);
+      color: var(--ink);
+      padding: 12px 28px;
+      border-radius: 999px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      transition: background 200ms ease, border-color 200ms ease, transform 150ms ease;
+    }
+    .btn-replay:hover {
+      background: rgba(255, 255, 255, 0.18);
+      border-color: rgba(255, 255, 255, 0.3);
+    }
+    .btn-replay:active {
+      transform: scale(0.96);
+    }
+  </style>
+</head>
+<body>
+  <div class="arena">
+    <div class="hud">
+      <div class="hud-pill" id="matchStatus">0 / 4 pairs</div>
+      <div class="hud-pill">Moves <strong id="matchMoves">0</strong></div>
+    </div>
+    
+    <div class="match-grid" id="matchGrid" aria-label="Memory card grid"></div>
+
+    <div class="overlay" id="victoryOverlay">
+      <h2>Success!</h2>
+      <p>Cleared in <strong id="finalMoves">0</strong> moves</p>
+      <button class="btn-replay" id="btnReplay" type="button">Play Again</button>
+    </div>
+  </div>
+
+  <script>
+    const grid = document.querySelector("#matchGrid");
+    const movesEl = document.querySelector("#matchMoves");
+    const statusEl = document.querySelector("#matchStatus");
+    const overlay = document.querySelector("#victoryOverlay");
+    const finalMovesEl = document.querySelector("#finalMoves");
+    const btnReplay = document.querySelector("#btnReplay");
+
+    const symbols = ["A", "B", "C", "D"];
+    const colors = ["#42e3a8", "#ffd166", "#58c4ff", "#ff8fab"];
+    
+    let first = null;
+    let locked = false;
+    let moves = 0;
+    let pairs = 0;
+
+    function shuffle(items) {
+      return items
+        .map((item) => ({ item, sort: Math.random() }))
+        .sort((a, b) => a.sort - b.sort)
+        .map(({ item }) => item);
+    }
+
+    function render() {
+      grid.innerHTML = "";
+      first = null;
+      locked = false;
+      moves = 0;
+      pairs = 0;
+      movesEl.textContent = "0";
+      statusEl.textContent = "0 / 4 pairs";
+      overlay.classList.remove("show");
+
+      shuffle([...symbols, ...symbols]).forEach((symbol) => {
+        const tile = document.createElement("button");
+        tile.className = "card-tile";
+        tile.type = "button";
+        tile.dataset.symbol = symbol;
+        tile.style.setProperty("--tile-color", colors[symbols.indexOf(symbol)]);
+        tile.addEventListener("click", () => flip(tile));
+        grid.appendChild(tile);
+      });
+    }
+
+    function flip(tile) {
+      if (locked || tile.classList.contains("is-open") || tile.classList.contains("is-matched")) return;
+      
+      tile.classList.add("is-open");
+      
+      if (!first) {
+        first = tile;
+        return;
+      }
+      
+      moves += 1;
+      movesEl.textContent = moves;
+      
+      if (first.dataset.symbol === tile.dataset.symbol) {
+        first.classList.add("is-matched");
+        tile.classList.add("is-matched");
+        pairs += 1;
+        statusEl.textContent = pairs === 4 ? "Cleared" : `${pairs} / 4 pairs`;
+        first = null;
+
+        if (pairs === 4) {
+          setTimeout(() => {
+            finalMovesEl.textContent = moves;
+            overlay.classList.add("show");
+          }, 500);
+        }
+        return;
+      }
+      
+      locked = true;
+      window.setTimeout(() => {
+        first.classList.remove("is-open");
+        tile.classList.remove("is-open");
+        first = null;
+        locked = false;
+      }, 620);
+    }
+
+    btnReplay.addEventListener("click", render);
+    render();
+  </script>
+</body>
+</html>
